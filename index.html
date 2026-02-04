@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Friends Flight Finder PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .airport-input { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        /* Custom scrollbar pentru dropdown */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #6366f1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-indigo-100 min-h-screen font-sans text-slate-900">
+
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-extrabold text-indigo-900 mb-3 tracking-tight">Flight Finder <span class="text-indigo-600">PRO</span></h1>
+            <p class="text-slate-600 text-lg">Planifică vacanța cu grupul. Introdu plecările fiecăruia și compară prețurile instant.</p>
+        </div>
+
+        <div class="bg-white rounded-3xl shadow-2xl p-6 md:p-10 border border-white/50 backdrop-blur-sm">
+            
+            <div class="mb-8">
+                <div class="flex justify-between items-center mb-4">
+                    <label class="text-sm font-bold uppercase tracking-wider text-slate-500">Plecări Prieteni</label>
+                    <button onclick="clearAll()" class="text-xs text-red-500 hover:underline">Șterge tot</button>
+                </div>
+                <div id="departureAirports" class="space-y-4">
+                    </div>
+                <button onclick="addAirportInput()" class="mt-4 w-full py-3 border-2 border-dashed border-indigo-200 rounded-xl text-indigo-600 font-semibold hover:bg-indigo-50 hover:border-indigo-300 transition-all flex items-center justify-center gap-2">
+                    <span class="text-2xl">+</span> Adaugă alt prieten
+                </button>
+            </div>
+
+            <div class="mb-8 p-6 bg-indigo-50/50 rounded-2xl border border-indigo-100">
+                <label class="block text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">Unde vă întâlniți toți?</label>
+                <div id="destinationContainer"></div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+                <div>
+                    <label class="block text-sm font-bold uppercase tracking-wider text-slate-500 mb-2">Data Plecare</label>
+                    <input type="date" id="departureDate" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-xl shadow-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"/>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold uppercase tracking-wider text-slate-500 mb-2">Data Întoarcere (opțional)</label>
+                    <input type="date" id="returnDate" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-xl shadow-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"/>
+                </div>
+            </div>
+
+            <button onclick="searchFlights()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-5 rounded-2xl transition-all shadow-lg shadow-indigo-200 text-xl active:scale-[0.98]">
+                Caută Zboruri pentru Grup
+            </button>
+
+            <div id="results" class="mt-12 hidden">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold text-slate-800 italic">✈️ Rezultate generate:</h2>
+                    <button onclick="openAllTabs()" class="bg-slate-800 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-slate-900 transition-colors shadow-md">
+                        Deschide toate în ferestre noi
+                    </button>
+                </div>
+                <div id="resultsList" class="grid grid-cols-1 gap-4"></div>
+            </div>
+        </div>
+
+        <p class="text-center text-slate-400 mt-8 text-sm">Creat pentru grupuri smart. Datele tale nu părăsesc acest browser.</p>
+    </div>
+
+    <script>
+        let airportCount = 0;
+        window.currentSearchUrls = [];
+
+        // Baza de date extinsă (Cheia secretă pentru acuratețe)
+        const airports = [
+            { code: 'OTP', name: 'Otopeni', city: 'București', country: 'RO' },
+            { code: 'CLJ', name: 'Avram Iancu', city: 'Cluj-Napoca', country: 'RO' },
+            { code: 'TSR', name: 'Traian Vuia', city: 'Timișoara', country: 'RO' },
+            { code: 'IAS', name: 'Iași International', city: 'Iași', country: 'RO' },
+            { code: 'LHR', name: 'Heathrow', city: 'London', country: 'UK' },
+            { code: 'LTN', name: 'Luton', city: 'London', country: 'UK' },
+            { code: 'STN', name: 'Stansted', city: 'London', country: 'UK' },
+            { code: 'CDG', name: 'Charles de Gaulle', city: 'Paris', country: 'FR' },
+            { code: 'BVA', name: 'Beauvais', city: 'Paris', country: 'FR' },
+            { code: 'MXP', name: 'Malpensa', city: 'Milan', country: 'IT' },
+            { code: 'BGY', name: 'Orio al Serio', city: 'Bergamo/Milan', country: 'IT' },
+            { code: 'FCO', name: 'Fiumicino', city: 'Rome', country: 'IT' },
+            { code: 'CIA', name: 'Ciampino', city: 'Rome', country: 'IT' },
+            { code: 'BCN', name: 'El Prat', city: 'Barcelona', country: 'ES' },
+            { code: 'MAD', name: 'Barajas', city: 'Madrid', country: 'ES' },
+            { code: 'AMS', name: 'Schiphol', city: 'Amsterdam', country: 'NL' },
+            { code: 'FRA', name: 'Frankfurt Airport', city: 'Frankfurt', country: 'DE' },
+            { code: 'BER', name: 'Brandenburg', city: 'Berlin', country: 'DE' },
+            { code: 'VIE', name: 'Vienna International', city: 'Vienna', country: 'AT' },
+            { code: 'LIS', name: 'Humberto Delgado', city: 'Lisbon', country: 'PT' },
+            { code: 'ATH', name: 'Eleftherios Venizelos', city: 'Athens', country: 'GR' },
+            { code: 'DXB', name: 'Dubai International', city: 'Dubai', country: 'UAE' },
+            { code: 'JFK', name: 'John F. Kennedy', city: 'New York', country: 'USA' }
+        ];
+
+        function createAutocompleteInput(inputId, placeholder) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'relative w-full';
+            wrapper.innerHTML = `
+                <input type="text" id="${inputId}" placeholder="${placeholder}" autocomplete="off" 
+                    class="w-full px-5 py-4 bg-white border border-slate-200 rounded-xl shadow-sm focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all" />
+                <div id="${inputId}-dropdown" class="absolute z-50 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-2 max-h-60 overflow-y-auto hidden"></div>
+            `;
+            
+            const input = wrapper.querySelector('input');
+            const dropdown = wrapper.querySelector('div');
+            
+            input.addEventListener('input', (e) => {
+                const val = e.target.value.toLowerCase();
+                if (val.length < 1) { dropdown.classList.add('hidden'); return; }
+                const filtered = airports.filter(a => 
+                    a.code.toLowerCase().includes(val) || 
+                    a.city.toLowerCase().includes(val) || 
+                    a.name.toLowerCase().includes(val)
+                ).slice(0, 10);
+                
+                if(filtered.length === 0) { dropdown.classList.add('hidden'); return; }
+
+                dropdown.innerHTML = filtered.map(a => `
+                    <div class="px-5 py-3 hover:bg-indigo-50 cursor-pointer border-b border-slate-50 last:border-0" 
+                         onclick="selectAirport('${inputId}', '${a.code}', '${a.city}')">
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-indigo-600 text-lg">${a.code}</span>
+                            <span class="text-xs font-bold bg-slate-100 px-2 py-1 rounded text-slate-500">${a.country}</span>
+                        </div>
+                        <div class="text-sm text-slate-600">${a.city} - ${a.name}</div>
+                    </div>
+                `).join('');
+                dropdown.classList.remove('hidden');
+            });
+
+            // Închide dropdown la click afară
+            document.addEventListener('click', (e) => {
+                if (!wrapper.contains(e.target)) dropdown.classList.add('hidden');
+            });
+
+            return wrapper;
+        }
+
+        function selectAirport(id, code, city) {
+            const el = document.getElementById(id);
+            el.value = `${code} (${city})`;
+            el.dataset.code = code;
+            document.getElementById(id + '-dropdown').classList.add('hidden');
+            saveState(); // Salvează automat
+        }
+
+        function addAirportInput(savedValue = '', savedCode = '') {
+            airportCount++;
+            const container = document.getElementById('departureAirports');
+            const div = document.createElement('div');
+            div.className = 'airport-input flex gap-3';
+            
+            const autoInput = createAutocompleteInput(`airport${airportCount}`, `De unde pleacă Prietenul ${airportCount}?`);
+            div.appendChild(autoInput);
+
+            const inputField = autoInput.querySelector('input');
+            if(savedValue) inputField.value = savedValue;
+            if(savedCode) inputField.dataset.code = savedCode;
+
+            if (airportCount > 1) {
+                const btn = document.createElement('button');
+                btn.innerHTML = '✕';
+                btn.className = 'px-4 text-slate-400 hover:text-red-500 transition-colors text-xl';
+                btn.onclick = () => { div.remove(); saveState(); };
+                div.appendChild(btn);
+            }
+            container.appendChild(div);
+        }
+
+        function searchFlights() {
+            const destCode = document.getElementById('destination').dataset.code;
+            const depDateInput = document.getElementById('departureDate').value;
+            const retDateInput = document.getElementById('returnDate').value;
+            
+            if (!destCode || !depDateInput) { 
+                alert("⚠️ Oops! Avem nevoie de Destinație și de cel puțin data de plecare."); 
+                return; 
+            }
+
+            const depDate = depDateInput.replace(/-/g, '');
+            const retDate = retDateInput.replace(/-/g, '');
+            
+            const resultsList = document.getElementById('resultsList');
+            resultsList.innerHTML = '';
+            window.currentSearchUrls = [];
+
+            const inputs = document.querySelectorAll('#departureAirports .airport-input input');
+            let foundValid = false;
+
+            inputs.forEach((inp) => {
+                const fromCode = inp.dataset.code;
+                if (!fromCode) return;
+                foundValid = true;
+
+                // URL format "Deep Link" pentru Google Flights
+                const url = `https://www.google.com/travel/flights?q=Flights%20to%20${destCode}%20from%20${fromCode}%20on%20${depDate}${retDate ? '%20through%20' + retDate : ''}`;
+                window.currentSearchUrls.push(url);
+
+                const card = document.createElement('div');
+                card.className = 'bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row justify-between items-center hover:shadow-md transition-shadow gap-4';
+                card.innerHTML = `
+                    <div class="flex items-center gap-6 w-full">
+                        <div class="text-3xl">✈️</div>
+                        <div class="flex-1">
+                            <div class="text-xl font-extrabold text-slate-800">${fromCode} <span class="text-indigo-400 text-sm mx-2">➔</span> ${destCode}</div>
+                            <div class="text-sm text-slate-500 font-medium">Data: ${depDateInput} ${retDateInput ? ' până la ' + retDateInput : '(Doar dus)'}</div>
+                        </div>
+                    </div>
+                    <a href="${url}" target="_blank" class="w-full md:w-auto bg-indigo-50 text-indigo-600 px-8 py-3 rounded-xl font-bold hover:bg-indigo-600 hover:text-white transition-all text-center">
+                        Vezi Preț
+                    </a>
+                `;
+                resultsList.appendChild(card);
+            });
+
+            if(!foundValid) { alert("Introdu măcar un oraș de plecare valid!"); return; }
+
+            document.getElementById('results').classList.remove('hidden');
+            saveState();
+            
+            // Scroll la rezultate
+            document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function openAllTabs() {
+            if (window.currentSearchUrls.length > 5) {
+                if(!confirm(`Ești sigur? Se vor deschide ${window.currentSearchUrls.length} ferestre noi.`)) return;
+            }
+            window.currentSearchUrls.forEach(url => window.open(url, '_blank'));
+        }
+
+        // --- SISTEMUL DE SALVARE (LOCAL STORAGE) ---
+        function saveState() {
+            const departures = [];
+            document.querySelectorAll('#departureAirports .airport-input input').forEach(inp => {
+                departures.push({ val: inp.value, code: inp.dataset.code });
+            });
+            const state = {
+                dest: { val: document.getElementById('destination').value, code: document.getElementById('destination').dataset.code },
+                depDate: document.getElementById('departureDate').value,
+                retDate: document.getElementById('returnDate').value,
+                departures: departures
+            };
+            localStorage.setItem('flight_finder_state', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('flight_finder_state');
+            if (!saved) { 
+                addAirportInput(); 
+                return; 
+            }
+            const state = JSON.parse(saved);
+            document.getElementById('destination').value = state.dest.val || '';
+            document.getElementById('destination').dataset.code = state.dest.code || '';
+            document.getElementById('departureDate').value = state.depDate || '';
+            document.getElementById('returnDate').value = state.retDate || '';
+            
+            if (state.departures && state.departures.length > 0) {
+                state.departures.forEach(d => addAirportInput(d.val, d.code));
+            } else {
+                addAirportInput();
+            }
+        }
+
+        function clearAll() {
+            localStorage.removeItem('flight_finder_state');
+            location.reload();
+        }
+
+        // Pornire aplicație
+        document.getElementById('destinationContainer').appendChild(createAutocompleteInput('destination', 'Unde mergem toți? (ex: Paris, Dubai, OTP)'));
+        loadState();
+    </script>
+</body>
+</html>
